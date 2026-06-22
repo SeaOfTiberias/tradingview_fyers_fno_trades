@@ -1,0 +1,198 @@
+// @version=6
+// ============================================================================
+// Universal Trend-Follow Signal — Regime-First (v1)
+// Works on: NIFTY, BANKNIFTY, or any F&O stock chosen by the morning scanner.
+// Load on a 15m chart of the instrument the scanner shortlisted.
+//
+// STAGE 1 (regime): 1H EMA200 alignment — checked automatically via
+//   request.security. If regime is not aligned, script is silent.
+// STAGE 2 (entry): EMA5x20 cross (within lookback) + ADX confirm.
+//   Only 2 conditions. Regime gate does the heavy lifting.
+//
+// TRADE MANAGEMENT (Pine owns monitoring, Fyers owns execution):
+//   • Entry alert   → Fyers Automate places ATM option order
+//   • Trail alert   → Fyers Automate moves stop to new trail level
+//   • Exit alert    → Fyers Automate squares off position
+//   • EOD alert     → Fyers Automate squares off at 15:15
+//
+// ALERT PAYLOAD (sent to Fyers Automate webhook):
+// Entry: {"action":"ENTRY","option_type":"CE","spot":24500,
+//         "stop_pts":120.5,"target_pts":200.8,"atr":80.3,"time":"..."}
+// Trail: {"action":"TRAIL","new_stop_pts":60.2,"time":"..."}
+// Exit:  {"action":"EXIT","reason":"STOP|TARGET|TRAIL|EOD","time":"..."}
+//
+// FYERS AUTOMATE WORKFLOW:
+// 1. Webhook trigger → read "action" field
+// 2. action=ENTRY  → Place Order (ATM CE/PE, 1 lot, market) + set initial stop
+// 3. action=TRAIL  → Modify stop to new_stop_pts below current spot
+// 4. action=EXIT   → Square off all positions for this strategy
+// ============================================================================
+
+strategy("Trend-Follow Signal — Regime First (v1)", overlay=true,
+     default_qty_type=strategy.percent_of_equity, default_qty_value=100,
+     calc_on_every_tick=false, process_orders_on_close=true)
+
+// ---------------------------------------------------------------- inputs
+crossLookback  = input.int(3,   "EMA5x20 cross lookback (bars)", minval=1, maxval=10)
+adxConfirm     = input.int(20,  "ADX confirmation minimum")
+atrStopMult    = input.float(1.5, "ATR stop multiple")
+atrTgtMult     = input.float(2.5, "ATR target multiple")
+atrTrailMult   = input.float(1.2, "ATR trailing stop multiple (tightens after entry)")
+useTrail       = input.bool(true, "Use ATR trailing stop")
+lastEntryHour  = input.int(15,  "Last entry hour (IST)")
+lastEntryMin   = input.int(0,   "Last entry minute (IST)")
+eodHour        = input.int(15,  "EOD square-off hour (IST)")
+eodMin         = input.int(15,  "EOD square-off minute (IST)")
+
+// --------------------------------------------------------- 15m indicators
+ema5    = ta.ema(close, 5)
+ema20   = ta.ema(close, 20)
+atr14   = ta.atr(14)
+[_, _, adx14] = ta.dmi(14, 14)
+
+crossUp = ta.crossover(ema5, ema20)
+crossDn = ta.crossunder(ema5, ema20)
+crossUpRecent = not na(ta.barssince(crossUp)) and ta.barssince(crossUp) < crossLookback
+crossDnRecent = not na(ta.barssince(crossDn)) and ta.barssince(crossDn) < crossLookback
+adxOk = adx14 > adxConfirm
+
+// -------------------------------- regime: 1H EMA200 (no lookahead bias)
+[c1h, ema20_1h, ema200_1h] = request.security(syminfo.tickerid, "60",
+     [close, ta.ema(close, 20), ta.ema(close, 200)],
+     lookahead=barmerge.lookahead_off)
+regimeBull = c1h > ema200_1h and ema20_1h > ema200_1h
+regimeBear = c1h < ema200_1h and ema20_1h < ema200_1h
+
+// ----------------------------------------- VIX gate (event/stress filter)
+[vixClose, vixPrev] = request.security("NSE:INDIAVIX", "D",
+     [close, close[1]], lookahead=barmerge.lookahead_off)
+vixOk = vixClose <= 22.0 and (vixClose - vixPrev) / vixPrev * 100 <= 8.0
+
+// ---------------------------------------------------- clock
+h = hour(time, "Asia/Kolkata")
+m = minute(time, "Asia/Kolkata")
+beforeLastEntry = h < lastEntryHour or (h == lastEntryHour and m < lastEntryMin)
+isEOD = h > eodHour or (h == eodHour and m >= eodMin)
+flat = strategy.position_size == 0
+
+// ---------------------------------------------------- signals
+longSignal  = crossUpRecent and regimeBull and adxOk and vixOk and beforeLastEntry and flat
+shortSignal = crossDnRecent and regimeBear and adxOk and vixOk and beforeLastEntry and flat
+
+// ---------------------------------------------------- entries
+var float entryStop = na
+var float entryTgt  = na
+var int   entrySide = 0
+var float trailStop = na
+
+if longSignal
+    entryStop := close - atrStopMult * atr14
+    entryTgt  := close + atrTgtMult  * atr14
+    trailStop := close - atrTrailMult * atr14
+    entrySide := 1
+    strategy.entry("Long", strategy.long)
+
+if shortSignal
+    entryStop := close + atrStopMult * atr14
+    entryTgt  := close - atrTgtMult  * atr14
+    trailStop := close + atrTrailMult * atr14
+    entrySide := -1
+    strategy.entry("Short", strategy.short)
+
+justFilled = strategy.position_size != 0 and strategy.position_size[1] == 0
+if justFilled and entrySide == 1
+    strategy.exit("LX", "Long",  stop=entryStop, limit=entryTgt)
+if justFilled and entrySide == -1
+    strategy.exit("SX", "Short", stop=entryStop, limit=entryTgt)
+
+// ---------------------------------------------------- trailing stop update
+// Recalculate ATR trail each bar. If trail has tightened meaningfully,
+// fire a TRAIL alert so Fyers Automate can move the broker stop.
+var float lastSentTrail = na
+
+if strategy.position_size > 0 and useTrail
+    newTrail = close - atrTrailMult * atr14
+    if newTrail > trailStop  // trail can only move UP for longs
+        trailStop := newTrail
+        if na(lastSentTrail) or math.abs(trailStop - lastSentTrail) > atr14 * 0.25
+            lastSentTrail := trailStop
+
+if strategy.position_size < 0 and useTrail
+    newTrail = close + atrTrailMult * atr14
+    if newTrail < trailStop  // trail can only move DOWN for shorts
+        trailStop := newTrail
+        if na(lastSentTrail) or math.abs(trailStop - lastSentTrail) > atr14 * 0.25
+            lastSentTrail := trailStop
+
+// EOD square-off
+if isEOD and strategy.position_size != 0
+    strategy.close_all(comment="EOD")
+    lastSentTrail := na
+
+// ---------------------------------------------------- alert payloads
+tsStr    = str.format("{0,date,yyyy-MM-dd'T'HH:mm}", time)
+stopPts  = math.round(atrStopMult  * atr14, 1)
+tgtPts   = math.round(atrTgtMult   * atr14, 1)
+trailPts = math.round(atrTrailMult * atr14, 1)
+atrStr   = str.tostring(math.round(atr14, 2))
+
+entryLongMsg  = '{"action":"ENTRY","option_type":"CE","spot":' + str.tostring(math.round(close,0))
+              + ',"stop_pts":' + str.tostring(stopPts)
+              + ',"target_pts":' + str.tostring(tgtPts)
+              + ',"trail_pts":' + str.tostring(trailPts)
+              + ',"atr":' + atrStr
+              + ',"time":"' + tsStr + '"}'
+
+entryShortMsg = '{"action":"ENTRY","option_type":"PE","spot":' + str.tostring(math.round(close,0))
+              + ',"stop_pts":' + str.tostring(stopPts)
+              + ',"target_pts":' + str.tostring(tgtPts)
+              + ',"trail_pts":' + str.tostring(trailPts)
+              + ',"atr":' + atrStr
+              + ',"time":"' + tsStr + '"}'
+
+trailMsg = '{"action":"TRAIL","new_trail_pts":' + str.tostring(math.round(atrTrailMult*atr14,1))
+         + ',"spot":' + str.tostring(math.round(close,0))
+         + ',"time":"' + tsStr + '"}'
+
+eodMsg   = '{"action":"EXIT","reason":"EOD","time":"' + tsStr + '"}'
+
+// fire alerts
+if longSignal
+    alert(entryLongMsg,  alert.freq_once_per_bar_close)
+if shortSignal
+    alert(entryShortMsg, alert.freq_once_per_bar_close)
+if useTrail and strategy.position_size != 0 and not na(lastSentTrail)
+    alert(trailMsg, alert.freq_once_per_bar_close)
+if isEOD and strategy.position_size != 0
+    alert(eodMsg, alert.freq_once_per_bar_close)
+
+// ---------------------------------------------------- chart visuals
+plotshape(longSignal,  "Long",  shape.triangleup,   location.belowbar, color.new(color.green,0), size=size.small)
+plotshape(shortSignal, "Short", shape.triangledown,  location.abovebar, color.new(color.red,0),   size=size.small)
+plot(ema5,  "EMA5",  color.new(color.blue,0),   1)
+plot(ema20, "EMA20", color.new(color.orange,0), 1)
+
+// regime background tint
+bgcolor(regimeBull ? color.new(color.green,97) : regimeBear ? color.new(color.red,97) : na)
+
+// trailing stop line
+plot(strategy.position_size != 0 ? trailStop : na, "Trail Stop",
+     color.new(color.yellow,0), style=plot.style_linebr, linewidth=1)
+
+// debug table
+var table dbg = table.new(position.top_right, 2, 9,
+     bgcolor=color.new(color.black,70), border_width=1, border_color=color.gray)
+if barstate.islast
+    cells = array.from("Regime", regimeBull?"BULL":regimeBear?"BEAR":"NEUTRAL",
+                       "ADX", str.tostring(adx14,"#.#"),
+                       "VIX", str.tostring(vixClose,"#.##"),
+                       "CrossUp", str.tostring(crossUpRecent),
+                       "CrossDn", str.tostring(crossDnRecent),
+                       "ATR", str.tostring(atr14,"#.##"),
+                       "Trail", na(trailStop)?"—":str.tostring(trailStop,"#.##"),
+                       "Stop pts", str.tostring(stopPts),
+                       "Tgt pts",  str.tostring(tgtPts))
+    for i = 0 to 8
+        table.cell(dbg,0,i,array.get(cells,i*2),  text_color=color.white,text_size=size.small)
+        clr = i==0 ? (regimeBull?color.green:regimeBear?color.red:color.gray) : color.white
+        table.cell(dbg,1,i,array.get(cells,i*2+1),text_color=clr,      text_size=size.small)

@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FNO Trading System — Complete Operational Workflow</title>
+<style>
+  /* ── tokens ── */
+  :root {
+    --bg:        #0b0e14;
+    --surface:   #131720;
+    --raised:    #1a2030;
+    --border:    #232b3e;
+    --accent:    #3b82f6;
+    --green:     #22c55e;
+    --red:       #ef4444;
+    --amber:     #f59e0b;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --mono:      'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+    --sans:      'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    font-size: 15px;
+  }
+
+  /* ── layout ── */
+  .shell { display: flex; min-height: 100vh; }
+
+  nav {
+    width: 240px;
+    min-width: 240px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 28px 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  nav .logo {
+    padding: 0 20px 24px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  nav .logo span {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  nav .logo h1 { font-size: 14px; color: var(--text); font-weight: 600; margin-top: 4px; }
+
+  nav a {
+    display: block;
+    padding: 7px 20px;
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    border-left: 2px solid transparent;
+    transition: all .15s;
+  }
+  nav a:hover { color: var(--text); background: var(--raised); }
+  nav a.active { color: var(--accent); border-left-color: var(--accent); background: var(--raised); }
+  nav .section-label {
+    padding: 18px 20px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  main { flex: 1; max-width: 860px; padding: 48px 56px; }
+
+  /* ── typography ── */
+  h2 {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 48px 0 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  h2:first-of-type { margin-top: 0; border-top: none; }
+  h3 { font-size: 16px; font-weight: 600; color: var(--text); margin: 28px 0 10px; }
+  h4 { font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase;
+       letter-spacing: .08em; margin: 20px 0 8px; }
+  p  { color: #94a3b8; margin-bottom: 12px; }
+  li { color: #94a3b8; margin-bottom: 6px; }
+  ul, ol { padding-left: 20px; margin-bottom: 14px; }
+  strong { color: var(--text); font-weight: 600; }
+  a { color: var(--accent); text-decoration: none; }
+
+  /* ── step blocks ── */
+  .step {
+    display: flex;
+    gap: 16px;
+    margin: 16px 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px;
+  }
+  .step-num {
+    min-width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .step-body h3 { margin: 0 0 6px; font-size: 15px; }
+  .step-body p  { margin: 0; font-size: 14px; }
+
+  /* ── code blocks ── */
+  pre {
+    background: #080b10;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px 18px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: #a5f3c0;
+    overflow-x: auto;
+    margin: 12px 0 18px;
+    line-height: 1.6;
+  }
+  code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: var(--raised);
+    color: #7dd3fc;
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+  pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+
+  /* ── callouts ── */
+  .callout {
+    border-radius: 8px;
+    padding: 14px 18px;
+    margin: 16px 0;
+    font-size: 14px;
+    border-left: 3px solid;
+  }
+  .callout p { margin: 0; font-size: 14px; }
+  .callout.info   { background: #0f1e3a; border-color: var(--accent); }
+  .callout.warn   { background: #1f1500; border-color: var(--amber); }
+  .callout.good   { background: #0a1f12; border-color: var(--green); }
+  .callout.danger { background: #1f0808; border-color: var(--red); }
+  .callout-title  { font-weight: 700; font-size: 12px; text-transform: uppercase;
+                    letter-spacing: .08em; margin-bottom: 4px; }
+  .info   .callout-title { color: var(--accent); }
+  .warn   .callout-title { color: var(--amber); }
+  .good   .callout-title { color: var(--green); }
+  .danger .callout-title { color: var(--red); }
+
+  /* ── timeline ── */
+  .timeline { position: relative; margin: 20px 0 28px 12px; }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 8px; bottom: 8px;
+    width: 2px;
+    background: var(--border);
+  }
+  .tl-item { display: flex; gap: 16px; margin-bottom: 16px; padding-left: 20px; position: relative; }
+  .tl-item::before {
+    content: '';
+    position: absolute;
+    left: -4px;
+    top: 8px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--bg);
+  }
+  .tl-time { min-width: 80px; font-size: 13px; font-weight: 700; color: var(--accent); padding-top: 1px; }
+  .tl-desc { font-size: 14px; color: #94a3b8; }
+  .tl-desc strong { color: var(--text); }
+
+  /* ── table ── */
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin: 12px 0 20px; }
+  th { background: var(--raised); color: var(--muted); padding: 9px 12px; text-align: left;
+       font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+       border-bottom: 1px solid var(--border); }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: #94a3b8; vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  td strong { color: var(--text); }
+  td.green { color: var(--green); }
+  td.amber { color: var(--amber); }
+  td.red   { color: var(--red); }
+
+  /* ── badge ── */
+  .badge {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+  }
+  .badge-once   { background: #1a2a1a; color: var(--green); }
+  .badge-daily  { background: #1a1f2a; color: var(--accent); }
+  .badge-auto   { background: #2a1a2a; color: #c084fc; }
+  .badge-manual { background: #2a1f0a; color: var(--amber); }
+
+  /* ── checklist ── */
+  .checklist { list-style: none; padding-left: 0; }
+  .checklist li {
+    padding: 8px 12px 8px 36px;
+    position: relative;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .checklist li:last-child { border-bottom: none; }
+  .checklist li::before {
+    content: '☐';
+    position: absolute;
+    left: 10px;
+    color: var(--muted);
+  }
+
+  /* ── flow diagram ── */
+  .flow { display: flex; flex-direction: column; gap: 0; margin: 16px 0 24px; }
+  .flow-row { display: flex; align-items: stretch; gap: 0; }
+  .flow-box {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+  .flow-box .fb-label { font-size: 10px; font-weight: 700; text-transform: uppercase;
+                        letter-spacing: .1em; color: var(--muted); margin-bottom: 4px; }
+  .flow-box .fb-main  { font-weight: 600; color: var(--text); }
+  .flow-box .fb-sub   { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .flow-arrow { width: 32px; display: flex; align-items: center; justify-content: center;
+                color: var(--muted); font-size: 18px; flex-shrink: 0; }
+  .flow-down  { height: 28px; display: flex; align-items: center; justify-content: center;
+                color: var(--muted); font-size: 18px; }
+  .flow-box.accent-green { border-color: #166534; background: #0a1f12; }
+  .flow-box.accent-blue  { border-color: #1e3a5f; background: #0f1e3a; }
+  .flow-box.accent-amber { border-color: #78350f; background: #1f1500; }
+  .flow-box.accent-red   { border-color: #7f1d1d; background: #1f0808; }
+  .flow-box.accent-purple{ border-color: #4c1d95; background: #1a0f2e; }
+
+  /* ── section divider ── */
+  .divider { height: 1px; background: var(--border); margin: 40px 0; }
+
+  /* ── tag row ── */
+  .tag-row { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+
+  /* ── json block ── */
+  .json-key   { color: #7dd3fc; }
+  .json-str   { color: #86efac; }
+  .json-num   { color: #fda4af; }
+  .json-bool  { color: #c084fc; }
+
+  @media (max-width: 768px) {
+    nav { display: none; }
+    main { padding: 24px 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+<nav>
+  <div class="logo">
+    <span>FNO System</span>
+    <h1>Operational Guide</h1>
+  </div>
+  <div class="section-label">Setup (once)</div>
+  <a href="#s-install">Environment &amp; Install</a>
+  <a href="#s-fyers-api">Fyers API Connection</a>
+  <a href="#s-automate">Fyers Automate Workflow</a>
+  <a href="#s-pine">TradingView &amp; Pine</a>
+  <a href="#s-telegram">Telegram Alerts</a>
+
+  <div class="section-label">Daily Operation</div>
+  <a href="#d-premarket">Pre-Market (08:30)</a>
+  <a href="#d-open">Market Open (09:15)</a>
+  <a href="#d-live">Live Monitoring</a>
+  <a href="#d-eod">End of Day (15:15)</a>
+
+  <div class="section-label">Reference</div>
+  <a href="#r-signals">Signal Logic</a>
+  <a href="#r-json">Alert JSON Reference</a>
+  <a href="#r-checklist">Monthly Checklist</a>
+  <a href="#r-troubleshoot">Troubleshooting</a>
+</nav>
+
+<!-- ═══════════════════ MAIN ═══════════════════ -->
+<main>
+
+<!-- ───────── INTRO ───────── -->
+<div style="margin-bottom:36px">
+  <div style="font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+              color:var(--accent);margin-bottom:6px">Complete Operational Guide</div>
+  <h2 style="font-size:28px;border:none;margin:0 0 10px;padding:0">FNO Trading System</h2>
+  <p style="font-size:15px">Regime-first directional options trading on Nifty, BankNifty, and F&amp;O stocks.
+  Python classifies and scans each morning. TradingView signals. Fyers executes.</p>
+  <div class="tag-row">
+    <span class="badge badge-once">One-time setup: ~2 hours</span>
+    <span class="badge badge-daily">Daily active time: ~10 minutes</span>
+    <span class="badge badge-auto">Execution: fully automated</span>
+  </div>
+</div>
+
+<!-- ───────── ARCHITECTURE ───────── -->
+<div class="flow">
+  <div class="flow-row">
+    <div class="flow-box accent-purple">
+      <div class="fb-label">Layer 1 — Research (offline)</div>
+      <div class="fb-main">Python Backtester</div>
+      <div class="fb-sub">Validate strategy edge on historical data</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box accent-blue">
+      <div class="fb-label">Layer 2 — Morning scan (08:30)</div>
+      <div class="fb-main">Python Scanner</div>
+      <div class="fb-sub">Regime classify → rank → HTML + Telegram</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box accent-green">
+      <div class="fb-label">Layer 3 — Signal (live)</div>
+      <div class="fb-main">TradingView Pine</div>
+      <div class="fb-sub">Entry + trail + exit alerts via webhook</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box accent-amber">
+      <div class="fb-label">Layer 4 — Execution</div>
+      <div class="fb-main">Fyers Automate</div>
+      <div class="fb-sub">ATM option order, stop, trail, EOD exit</div>
+    </div>
+  </div>
+</div>
+
+<div class="callout info">
+  <div class="callout-title">Rule zero</div>
+  <p>Run <code>research/backtest_v4.py</code> on real Nifty data and confirm PF &gt; 1.2 before 
+  connecting any live execution. Every step below assumes you have done this.</p>
+</div>
+
+<!-- ═══════════ SETUP SECTION ═══════════ -->
+
+<h2 id="s-install">Environment &amp; Install <span class="badge badge-once" style="vertical-align:middle;margin-left:8px">Once</span></h2>
+
+<h3>Requirements</h3>
+<table>
+  <tr><th>Item</th><th>Version / Notes</th></tr>
+  <tr><td><strong>Python</strong></td><td>3.10 or higher</td></tr>
+  <tr><td><strong>TradingView</strong></td><td>Premium subscription (multi-timeframe + webhook alerts)</td></tr>
+  <tr><td><strong>Fyers account</strong></td><td>Active, KYC complete, F&amp;O segment enabled</td></tr>
+  <tr><td><strong>Fyers Automate</strong></td><td>Enable at fyers.in → Automate (free with account)</td></tr>
+</table>
+
+<h3>Python setup</h3>
+<pre><code># 1. Unzip the project
+unzip nifty_system.zip
+cd nifty_system
+
+# 2. Create a virtual environment (recommended)
+python -m venv .venv
+source .venv/bin/activate        # Mac/Linux
+.venv\Scripts\activate           # Windows
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Copy the environment file
+cp .env.example .env
+# Edit .env — add Telegram tokens if you want push alerts (optional)</code></pre>
+
+<h3>Validate the install</h3>
+<pre><code>python -c "import yfinance, pandas, numpy, jinja2, requests; print('All OK')"</code></pre>
+
+<div class="callout good">
+  <div class="callout-title">Confirm before proceeding</div>
+  <p>Run <code>python research/backtest_v4.py</code>. It will pull 2 years of real Nifty data from 
+  Yahoo Finance and print regime breakdown + trade stats. If it errors, fix the environment before 
+  touching Fyers.</p>
+</div>
+
+<!-- ───────── FYERS API ───────── -->
+<h2 id="s-fyers-api">Fyers API Connection <span class="badge badge-once" style="vertical-align:middle;margin-left:8px">Once</span></h2>
+
+<p>The scanner uses Yahoo Finance for daily data — <strong>no Fyers API needed for the scanner</strong>. 
+The Fyers connection is only required for live execution via Fyers Automate, which uses a 
+<strong>webhook</strong> (not the Python API). The steps below are for Automate webhooks only.</p>
+
+<div class="callout info">
+  <div class="callout-title">Why no Python-to-Fyers API?</div>
+  <p>Using the Fyers Python API for live order placement requires a token refresh every 24 hours, 
+  a static IP, SEBI Algo-ID registration, and a running server. Fyers Automate handles all of 
+  this for you inside their platform — you just wire a webhook and Automate places the order. 
+  SEBI Algo-ID is managed by Fyers on their end.</p>
+</div>
+
+<h3>Enable Fyers Automate</h3>
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>Log in to fyers.in</h3>
+    <p>Go to <strong>fyers.in → top menu → Automate</strong> (or direct: fyers.in/automate). 
+    Accept the terms if prompted.</p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Confirm F&amp;O is enabled</h3>
+    <p>Go to <strong>Profile → Segments</strong>. F&amp;O must show Active. 
+    If not, call Fyers support — activation takes 1 business day.</p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <h3>Set risk limits</h3>
+    <p>In Automate → <strong>Risk Management</strong>: set a daily loss limit 
+    (suggested: 2× your max premium per trade). Automate will halt all orders 
+    if this is breached — essential safety net.</p>
+  </div>
+</div>
+
+<!-- ───────── FYERS AUTOMATE ───────── -->
+<h2 id="s-automate">Fyers Automate — Workflow Setup <span class="badge badge-once" style="vertical-align:middle;margin-left:8px">Once per instrument</span></h2>
+
+<p>Build one workflow. It handles both CE (call) and PE (put) signals via branching, 
+and covers entry, trailing stop updates, and EOD square-off.</p>
+
+<h3>Step 1 — Create the workflow</h3>
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>New Workflow</h3>
+    <p>Automate → <strong>+ New Workflow</strong> → Name it <code>nifty_trend_follow</code></p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Add Trigger: Webhook</h3>
+    <p>Add Trigger → <strong>TradingView Webhook</strong>. 
+    Automate generates a unique webhook URL. <strong>Copy it now</strong> — you'll paste it into TradingView.</p>
+  </div>
+</div>
+
+<h3>Step 2 — Wire the ENTRY branch</h3>
+
+<div class="flow">
+  <div class="flow-row">
+    <div class="flow-box accent-blue">
+      <div class="fb-label">Condition</div>
+      <div class="fb-main">action == "ENTRY"</div>
+      <div class="fb-sub">Read from webhook payload</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box">
+      <div class="fb-label">Condition</div>
+      <div class="fb-main">option_type == "CE"</div>
+      <div class="fb-sub">Branch: CE path</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box accent-green">
+      <div class="fb-label">Action</div>
+      <div class="fb-main">Place Order — BUY CE</div>
+      <div class="fb-sub">ATM · Current Weekly · 1 lot · Market</div>
+    </div>
+  </div>
+  <div class="flow-down">↓ (else option_type == "PE")</div>
+  <div class="flow-row">
+    <div class="flow-box" style="flex:none;width:200px;visibility:hidden"></div>
+    <div class="flow-arrow" style="visibility:hidden">→</div>
+    <div class="flow-box">
+      <div class="fb-label">Condition</div>
+      <div class="fb-main">option_type == "PE"</div>
+      <div class="fb-sub">Branch: PE path</div>
+    </div>
+    <div class="flow-arrow">→</div>
+    <div class="flow-box accent-red">
+      <div class="fb-label">Action</div>
+      <div class="fb-main">Place Order — BUY PE</div>
+      <div class="fb-sub">ATM · Current Weekly · 1 lot · Market</div>
+    </div>
+  </div>
+</div>
+
+<h4>Place Order settings (same for both branches)</h4>
+<table>
+  <tr><th>Field</th><th>Value</th><th>Note</th></tr>
+  <tr><td><strong>Underlying</strong></td><td>NIFTY</td><td>Change per instrument from scanner</td></tr>
+  <tr><td><strong>Expiry</strong></td><td>Current Weekly</td><td class="green">Automate selects live — do not hardcode</td></tr>
+  <tr><td><strong>Strike</strong></td><td>ATM</td><td class="green">Automate calculates from live spot — do not hardcode</td></tr>
+  <tr><td><strong>Option type</strong></td><td>CE / PE</td><td>Read from payload <code>option_type</code></td></tr>
+  <tr><td><strong>Side</strong></td><td>BUY</td><td>Always buy (long premium strategy)</td></tr>
+  <tr><td><strong>Qty</strong></td><td>1 lot</td><td>Scale only after 30 live trades confirm edge</td></tr>
+  <tr><td><strong>Order type</strong></td><td>Market</td><td>ATM Nifty options have tight spreads</td></tr>
+  <tr><td><strong>Stop loss</strong></td><td><code></code> pts from spot</td><td>Payload field — Automate substitutes live value</td></tr>
+  <tr><td><strong>Target</strong></td><td><code></code> pts from spot</td><td>Payload field — Automate substitutes live value</td></tr>
+</table>
+
+<h3>Step 3 — Wire the TRAIL branch</h3>
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>Add Condition: action == "TRAIL"</h3>
+    <p>After the ENTRY branch, add a parallel condition node: <code>action == "TRAIL"</code></p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Modify Stop action</h3>
+    <p>Action → <strong>Modify Order</strong> → update stop to:<br>
+    <code>spot - </code> for longs (CE) &nbsp;|&nbsp; 
+    <code>spot + </code> for shorts (PE)</p>
+  </div>
+</div>
+
+<h3>Step 4 — Wire the EXIT branch</h3>
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>Add Condition: action == "EXIT"</h3>
+    <p>Add condition: <code>action == "EXIT"</code></p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Square Off action</h3>
+    <p>Action → <strong>Square Off Positions</strong> → Strategy: <code>nifty_trend_follow</code></p>
+  </div>
+</div>
+
+<h3>Step 5 — Safety net EOD</h3>
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>Add Wait Until node</h3>
+    <p>Add → <strong>Wait Until Time</strong> → <code>15:15 IST</code></p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Square Off (safety net)</h3>
+    <p>Action → Square Off Positions. This fires even if Pine's EOD alert 
+    didn't reach Automate cleanly — belt-and-suspenders for end of day.</p>
+  </div>
+</div>
+
+<div class="callout warn">
+  <div class="callout-title">Test before going live</div>
+  <p>Enable the workflow in <strong>Paper Trading mode</strong> first. Send a test alert manually 
+  from TradingView (click the alert bell → trigger manually) and confirm Automate shows a 
+  simulated order in the paper trade log. Only switch to Live after paper mode confirms 
+  the full ENTRY → TRAIL → EXIT chain works correctly.</p>
+</div>
+
+<!-- ───────── PINE SETUP ───────── -->
+<h2 id="s-pine">TradingView &amp; PineScript Setup <span class="badge badge-once" style="vertical-align:middle;margin-left:8px">Once</span></h2>
+
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>Load the script</h3>
+    <p>TradingView → Pine Script Editor (bottom panel) → paste contents of 
+    <code>pine/signal_universal.pine</code> → click <strong>Add to chart</strong></p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Set chart to 15m, NSE:NIFTY</h3>
+    <p>The Pine script pulls the 1H regime via <code>request.security</code> automatically — 
+    you only need to set the chart to 15m. Confirm the regime background tint appears 
+    (green = BULL, red = BEAR, no tint = NEUTRAL).</p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <h3>Create the Alert</h3>
+    <p>Right-click chart → <strong>Add Alert</strong> →<br>
+    Condition: <em>nifty_trend_follow — Any alert() function call</em><br>
+    Trigger: <em>Once Per Bar Close</em><br>
+    Webhook URL: paste the Fyers Automate URL from Step 2 above<br>
+    Message: leave blank (Pine sends the JSON payload automatically)</p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">4</div>
+  <div class="step-body">
+    <h3>Verify the debug table</h3>
+    <p>Top-right corner of the chart shows a live debug table: Regime, ADX, VIX, 
+    CrossUp/Dn, ATR, Trail Stop, Stop pts, Target pts. Confirm these look reasonable 
+    before market open.</p>
+  </div>
+</div>
+
+<div class="callout info">
+  <div class="callout-title">Switching instruments (takes 60 seconds)</div>
+  <p>If the scanner shortlists BAJFINANCE instead of NIFTY: change the chart symbol to 
+  <code>NSE:BAJFINANCE</code>, confirm Pine reloads and the debug table updates, 
+  re-create or update the alert with the same Fyers webhook URL. 
+  Automate's underlying field also needs to be updated to BAJFINANCE in that workflow.</p>
+</div>
+
+<!-- ───────── TELEGRAM ───────── -->
+<h2 id="s-telegram">Telegram Push Alerts <span class="badge badge-once" style="vertical-align:middle;margin-left:8px">Optional, once</span></h2>
+
+<div class="step">
+  <div class="step-num">1</div>
+  <div class="step-body">
+    <h3>Create a bot</h3>
+    <p>Open Telegram → search <strong>@BotFather</strong> → send <code>/newbot</code> → 
+    follow prompts → copy the <strong>Bot Token</strong> (looks like <code>123456:ABCdef...</code>)</p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">2</div>
+  <div class="step-body">
+    <h3>Get your Chat ID</h3>
+    <p>Search <strong>@userinfobot</strong> on Telegram → send any message → 
+    it replies with your <strong>Chat ID</strong> (a number like <code>987654321</code>)</p>
+  </div>
+</div>
+<div class="step">
+  <div class="step-num">3</div>
+  <div class="step-body">
+    <h3>Add to .env</h3>
+    <pre><code>TELEGRAM_BOT_TOKEN=123456:ABCdef...
+TELEGRAM_CHAT_ID=987654321</code></pre>
+    <p>Scanner automatically sends a morning summary to your phone. No other config needed.</p>
+  </div>
+</div>
+
+<!-- ═══════════ DAILY OPERATION ═══════════ -->
+
+<h2 id="d-premarket">Pre-Market — 08:30 IST <span class="badge badge-daily" style="vertical-align:middle;margin-left:8px">Daily · 5–10 min</span></h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-time">08:30</div>
+    <div class="tl-desc"><strong>Run the scanner</strong><br>
+      <code>cd nifty_system &amp;&amp; python scanner/scanner.py</code><br>
+      HTML report opens automatically. Telegram message arrives on your phone (if configured).
+    </div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-time">08:35</div>
+    <div class="tl-desc"><strong>Read the report — 3 questions only</strong><br>
+      1. Is VIX below 22? If not — stand down for the day.<br>
+      2. Are there instruments in TRENDING_UP or TRENDING_DOWN with ADX &gt; 25 and PF &gt; 1.2?<br>
+      3. Pick at most one long candidate and one short candidate from the top of each section.
+    </div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-time">08:45</div>
+    <div class="tl-desc"><strong>Load on TradingView</strong><br>
+      Switch chart to chosen instrument, 15m timeframe.<br>
+      Confirm: regime tint correct · ADX in debug table &gt; 25 · VIX shows ✓
+    </div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-time">09:00</div>
+    <div class="tl-desc"><strong>Confirm Fyers Automate is live</strong><br>
+      Automate dashboard → workflow status = <strong>Active</strong>.<br>
+      If it shows paused or errored — re-activate before 09:15.
+    </div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-time">09:10</div>
+    <div class="tl-desc"><strong>Done. Close the laptop if you want.</strong><br>
+      Pine watches the chart. Automate executes. You do not need to be at the screen.
+    </div>
+  </div>
+</div>
+
+<div class="callout good">
+  <div class="callout-title">If nothing clears the bar — stand down</div>
+  <p>No trending instruments, VIX too high, or report is ambiguous — do not force a trade. 
+  This is the system working correctly. On most days, directional option buying has no edge.</p>
+</div>
+
+<!-- ───────── MARKET OPEN ───────── -->
+<h2 id="d-open">Market Open — 09:15 IST <span class="badge badge-auto" style="vertical-align:middle;margin-left:8px">Automated</span></h2>
+
+<p>You do nothing at market open. Pine begins evaluating each 15m bar close from 09:30 onwards 
+(first full 15m bar closes at 09:30). The script will not fire before a complete bar.</p>
+
+<div class="callout info">
+  <div class="callout-title">Why 09:30 and not 09:15?</div>
+  <p>The first candle of the day (09:15–09:30) is often high-spread and driven by overnight 
+  gap fills. Pine's <code>process_orders_on_close=true</code> setting ensures it only acts 
+  on completed bars, so the first possible signal is the 09:30 bar close.</p>
+</div>
+
+<!-- ───────── LIVE ───────── -->
+<h2 id="d-live">Live — What Happens Automatically <span class="badge badge-auto" style="vertical-align:middle;margin-left:8px">Automated</span></h2>
+
+<table>
+  <tr><th>Event</th><th>Pine does</th><th>Fyers Automate does</th></tr>
+  <tr>
+    <td><strong>Entry signal fires</strong></td>
+    <td>Sends ENTRY alert JSON with option_type, stop_pts, target_pts</td>
+    <td>Places ATM CE or PE order (1 lot, market). Sets initial stop and target.</td>
+  </tr>
+  <tr>
+    <td><strong>Trail moves (&gt;0.25×ATR)</strong></td>
+    <td>Sends TRAIL alert with new_trail_pts</td>
+    <td>Modifies the stop-loss order to the new trail level.</td>
+  </tr>
+  <tr>
+    <td><strong>Stop hit</strong></td>
+    <td>Closes strategy position, sends EXIT reason=STOP</td>
+    <td>Broker stop already triggers the exit. Automate confirms square-off.</td>
+  </tr>
+  <tr>
+    <td><strong>Target hit</strong></td>
+    <td>Closes strategy position, sends EXIT reason=TARGET</td>
+    <td>Limit order already triggers. Automate confirms.</td>
+  </tr>
+  <tr>
+    <td><strong>15:15 EOD</strong></td>
+    <td>Fires EOD alert, closes all strategy positions</td>
+    <td>Wait-Until node squares off all open positions regardless.</td>
+  </tr>
+</table>
+
+<div class="callout warn">
+  <div class="callout-title">The one time to intervene manually</div>
+  <p>Check Fyers order book once after the first entry of the day — confirm the order filled 
+  at a reasonable premium and the stop is set correctly. After that, leave it. 
+  Manual overrides are how systematic systems lose their edge.</p>
+</div>
+
+<!-- ───────── EOD ───────── -->
+<h2 id="d-eod">End of Day — 15:15 to 15:30 IST <span class="badge badge-manual" style="vertical-align:middle;margin-left:8px">5 min manual</span></h2>
+
+<div class="timeline">
+  <div class="tl-item">
+    <div class="tl-time">15:15</div>
+    <div class="tl-desc"><strong>EOD square-off fires automatically</strong><br>
+      Pine fires the EOD alert. Automate's Wait-Until node also triggers as a safety net. 
+      All positions closed by 15:20 at latest.
+    </div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-time">15:25</div>
+    <div class="tl-desc"><strong>Download trade log</strong><br>
+      Fyers → Reports → Trade Book → Export CSV.<br>
+      Save as <code>trades/YYYY-MM-DD.csv</code> in the project folder.
+    </div>
+  </div>
+  <div class="tl-item">
+    <div class="tl-time">15:30</div>
+    <div class="tl-desc"><strong>Record in trade journal</strong><br>
+      Entry time · Instrument · CE/PE · Premium paid · Exit reason · Net P&amp;L · 
+      Did signal match what scanner predicted? Any anomalies?
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ REFERENCE ═══════════ -->
+
+<h2 id="r-signals">Signal Logic Reference</h2>
+
+<h3>Stage 1 — Regime (Daily, runs via scanner each morning)</h3>
+<table>
+  <tr><th>Label</th><th>Condition</th><th>Action</th></tr>
+  <tr><td class="green"><strong>TRENDING_UP</strong></td>
+      <td>ADX(14) &gt; 25 AND Close &gt; EMA200 AND EMA20 &gt; EMA200 AND VIX ≤ 22</td>
+      <td>Call candidates active</td></tr>
+  <tr><td class="red"><strong>TRENDING_DOWN</strong></td>
+      <td>ADX(14) &gt; 25 AND Close &lt; EMA200 AND EMA20 &lt; EMA200 AND VIX ≤ 22</td>
+      <td>Put candidates active</td></tr>
+  <tr><td><strong>CHOP_OR_EVENT</strong></td>
+      <td>ADX ≤ 25, OR VIX &gt; 22</td>
+      <td class="amber">Stand down — no trades</td></tr>
+</table>
+
+<h3>Stage 2 — Entry Trigger (15m chart, Pine)</h3>
+<table>
+  <tr><th>Condition</th><th>Detail</th></tr>
+  <tr><td><strong>EMA5/20 cross</strong></td><td>Must have crossed within last 3 bars (configurable)</td></tr>
+  <tr><td><strong>ADX &gt; 20</strong></td><td>Trend strength on the 15m timeframe</td></tr>
+  <tr><td><strong>Regime aligned</strong></td><td>1H EMA200 stack must match signal direction</td></tr>
+  <tr><td><strong>VIX gate</strong></td><td>VIX ≤ 22 AND day-over-day spike ≤ 8%</td></tr>
+  <tr><td><strong>Clock gate</strong></td><td>Before 15:00 IST only</td></tr>
+</table>
+
+<h3>Exits</h3>
+<table>
+  <tr><th>Exit type</th><th>Level</th><th>Who fires it</th></tr>
+  <tr><td><strong>Stop loss</strong></td><td>1.5 × ATR14 from entry</td><td>Fyers broker stop order</td></tr>
+  <tr><td><strong>Target</strong></td><td>2.5 × ATR14 from entry</td><td>Fyers limit order</td></tr>
+  <tr><td><strong>Trailing stop</strong></td><td>1.2 × ATR14, ratchets only</td><td>Pine TRAIL alert → Automate modifies stop</td></tr>
+  <tr><td><strong>EOD</strong></td><td>15:15 IST</td><td>Pine EOD alert + Automate Wait-Until node</td></tr>
+</table>
+
+<!-- ───────── JSON ───────── -->
+<h2 id="r-json">Alert JSON Reference</h2>
+
+<h3>ENTRY alert</h3>
+<pre><code>{
+  <span class="json-key">"action"</span>:      <span class="json-str">"ENTRY"</span>,
+  <span class="json-key">"option_type"</span>: <span class="json-str">"CE"</span>,          <span style="color:#475569">// or "PE"</span>
+  <span class="json-key">"spot"</span>:        <span class="json-num">24500</span>,         <span style="color:#475569">// Nifty spot at signal bar close</span>
+  <span class="json-key">"stop_pts"</span>:    <span class="json-num">120.5</span>,         <span style="color:#475569">// 1.5 × ATR — Automate sets broker stop this far from spot</span>
+  <span class="json-key">"target_pts"</span>:  <span class="json-num">200.8</span>,         <span style="color:#475569">// 2.5 × ATR — Automate sets broker target this far from spot</span>
+  <span class="json-key">"trail_pts"</span>:   <span class="json-num">96.4</span>,          <span style="color:#475569">// 1.2 × ATR — initial trailing stop distance</span>
+  <span class="json-key">"atr"</span>:         <span class="json-num">80.3</span>,          <span style="color:#475569">// raw ATR14 for your records</span>
+  <span class="json-key">"time"</span>:        <span class="json-str">"2026-06-22T10:30"</span>
+}</code></pre>
+
+<h3>TRAIL alert</h3>
+<pre><code>{
+  <span class="json-key">"action"</span>:         <span class="json-str">"TRAIL"</span>,
+  <span class="json-key">"new_trail_pts"</span>:  <span class="json-num">72.1</span>,    <span style="color:#475569">// updated stop distance from current spot</span>
+  <span class="json-key">"spot"</span>:           <span class="json-num">24650</span>,
+  <span class="json-key">"time"</span>:           <span class="json-str">"2026-06-22T11:45"</span>
+}</code></pre>
+
+<h3>EXIT alert</h3>
+<pre><code>{
+  <span class="json-key">"action"</span>: <span class="json-str">"EXIT"</span>,
+  <span class="json-key">"reason"</span>: <span class="json-str">"EOD"</span>,    <span style="color:#475569">// EOD | STOP | TARGET | TRAIL</span>
+  <span class="json-key">"time"</span>:   <span class="json-str">"2026-06-22T15:15"</span>
+}</code></pre>
+
+<!-- ───────── CHECKLIST ───────── -->
+<h2 id="r-checklist">Monthly Review Checklist</h2>
+
+<ul class="checklist">
+  <li>Download Fyers Trade Book CSV for the month</li>
+  <li>Count actual trades vs scanner predictions — should be within ±2 per month</li>
+  <li>Calculate actual PF (gross profit ÷ gross loss on option P&amp;L)</li>
+  <li>Compare actual PF vs backtest PF — if actual is &lt; 0.9× backtest, investigate</li>
+  <li>Check average slippage per entry (actual premium paid vs theoretical ATM mid)</li>
+  <li>Review exit mix: if &gt;70% are EOD exits, targets may be too wide — re-run backtest with tighter ATR_TGT</li>
+  <li>Re-run <code>research/backtest_v4.py</code> with the latest 3 months added — confirm PF still holds</li>
+  <li>Check if any F&amp;O stocks in your shortlist have had lot-size revisions (NSE announces quarterly)</li>
+  <li>Review Fyers Automate logs for any failed webhook deliveries</li>
+  <li>If VIX regime changed significantly (e.g. average VIX moved from 14 to 20), re-run scanner backtest</li>
+</ul>
+
+<!-- ───────── TROUBLESHOOT ───────── -->
+<h2 id="r-troubleshoot">Troubleshooting</h2>
+
+<table>
+  <tr><th>Problem</th><th>Likely cause</th><th>Fix</th></tr>
+  <tr>
+    <td><strong>Scanner shows 0 trending instruments</strong></td>
+    <td>VIX elevated, or genuine chop market</td>
+    <td>Normal. Stand down. Check VIX level in report header.</td>
+  </tr>
+  <tr>
+    <td><strong>Pine shows no signals for days</strong></td>
+    <td>Regime not TRENDING on 1H, or no EMA cross occurred</td>
+    <td>Check debug table: is regime showing BULL/BEAR or NEUTRAL? Is ADX above 20?</td>
+  </tr>
+  <tr>
+    <td><strong>Fyers Automate didn't place order</strong></td>
+    <td>Workflow paused, or webhook URL changed</td>
+    <td>Check Automate dashboard for workflow status. Re-check TradingView alert has correct webhook URL.</td>
+  </tr>
+  <tr>
+    <td><strong>Wrong option type placed</strong></td>
+    <td>option_type field not read correctly in Automate</td>
+    <td>Check Automate condition node — ensure it reads <code>option_type</code> not <code>action</code>.</td>
+  </tr>
+  <tr>
+    <td><strong>EOD square-off didn't fire</strong></td>
+    <td>Pine alert missed, or Automate Wait-Until node not saved</td>
+    <td>Manually square off in Fyers. Then check Automate workflow has the 15:15 Wait-Until node and it's active.</td>
+  </tr>
+  <tr>
+    <td><strong>Trail alert firing too frequently</strong></td>
+    <td>0.25×ATR threshold too low</td>
+    <td>Increase <code>atrTrailMult</code> input in Pine script settings.</td>
+  </tr>
+  <tr>
+    <td><strong>Scanner fails with data error</strong></td>
+    <td>Yahoo Finance rate limit or NSE URL blocked</td>
+    <td>Wait 10 min and retry. Yahoo occasionally throttles. NSE bhav fetch uses fallback list automatically.</td>
+  </tr>
+  <tr>
+    <td><strong>Backtest shows 0 trades</strong></td>
+    <td>Data period too short, or ADX_TREND_MIN too high</td>
+    <td>Extend PERIOD to "5y". Try lowering ADX_TREND_MIN to 22. Check real data has loaded (print df.head()).</td>
+  </tr>
+</table>
+
+<div style="height:60px"></div>
+<div style="color:var(--muted);font-size:12px;border-top:1px solid var(--border);padding-top:16px">
+  Generated 2026-06-22 &nbsp;·&nbsp; FNO Trading System &nbsp;·&nbsp;
+  For personal use only. Not financial advice.
+</div>
+
+</main>
+</div>
+
+<script>
+// Highlight active nav link on scroll
+const sections = document.querySelectorAll('[id]');
+const links = document.querySelectorAll('nav a');
+const observer = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      links.forEach(l => l.classList.remove('active'));
+      const match = document.querySelector('nav a[href="#' + e.target.id + '"]');
+      if (match) match.classList.add('active');
+    }
+  });
+}, { threshold: 0.3, rootMargin: '-20% 0px -60% 0px' });
+sections.forEach(s => observer.observe(s));
+</script>
+</body>
+</html>
